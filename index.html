@@ -334,6 +334,9 @@
   .guide-body p{ font-size:13.5px; line-height:1.8; color:var(--ink2); margin:0 0 10px; }
   .guide-body p:last-child{ margin-bottom:0; }
   .foot-note{ text-align:center; font-size:12px; color:var(--ink3); margin-top:16px; line-height:1.7; padding:0 16px; }
+  .nextseg button{ flex:1; }
+  .next-name{ width:100%; margin-top:8px; padding:10px 12px; font-size:16px; font-family:inherit; color:var(--ink); background:var(--card2); border:1px solid var(--line); border-radius:10px; }
+  .next-summary{ margin-top:6px; font-size:14px; font-weight:700; color:var(--teal-dark); min-height:1.2em; }
 </style>
 </head>
 <body>
@@ -362,7 +365,7 @@
   <div class="lead">
     <div>
       <h1>部屋タイマー</h1>
-      <p>1コマ110分。スタートすると、紙に書く「終了時間」が大きく出ます。コールは「終了の10／15／20分前 → その10分後 → 終了時間」の順で鳴ります。</p>
+      <p>1枠110分。スタートすると、紙に書く「終了時間」が大きく出ます。コールは「終了の10／15／20分前 → その10分後 → 終了時間」の順で鳴ります。各部屋には「次」（待機／続く／チェンジ／終了）も入れられます。</p>
     </div>
     <div class="legend" aria-hidden="true">
       <span><i class="dot free"></i>空き</span>
@@ -395,29 +398,30 @@
       </div>
       <div>
         <h3>使い方</h3>
-        <p>① 部屋ごとに「何コマ入るか（1〜7）」と「コールは何分前か（10／15／20）」を選んで、スタートを押すだけです。</p>
-        <p>② 終了時間は一番大きく出ます。紙にはその時刻を書いてください。コマごとの終了時刻も下に全部並びます（1コマごとに110分）。</p>
+        <p>① 部屋ごとに「何枠入るか（1〜7）」と「コールは何分前か（10／15／20）」を選んで、スタートを押すだけです。</p>
+        <p>② 終了時間は一番大きく出ます。紙にはその時刻を書いてください。枠ごとの終了時刻も下に全部並びます（1枠ごとに110分）。</p>
         <p>③ コールは全部で3回です（10分前を選んだときは2回目が終了時間と重なるので2回）。まず、選んだ時間（終了の10／15／20分前）になると部屋が黄色く光って音が鳴ります。これが1回目のコールです。電話したら「コールした」を押してください。</p>
         <p>④ その10分後に、もう一度コールします（2回目）。部屋がまた黄色く光って音が鳴るので、電話したら「コールした」を押してください。例：15分前を選んだら、終了15分前 → 終了5分前 → 終了時間、の順です。</p>
         <p>⑤ 終了時間になると赤く光って音が鳴ります。これが最後の終了コールです。電話したら「終了コールした」を押してから、「終了・空きに戻す」で次のお客さんの準備ができます。</p>
-        <p>⑥ 延びたときは「+10分」、もう1コマ入るときは「+1コマ（110分）」を押すと、終了時間もコールの時刻も自動でずれます。</p>
+        <p>⑥ 延びたときは「+10分」、もう1枠入るときは「+1枠（110分）」を押すと、終了時間もコールの時刻も自動でずれます。</p>
         <p>※ 音を出すには、最初にどこか1回タップが必要です（スマホの決まり）。このページを開いたまま使ってください。</p>
       </div>
     </div>
   </details>
 
-  <p class="foot-note">1コマ = 110分 ｜ コマ数は最大7コマ（770分 = 12時間50分）まで選べます</p>
+  <p class="foot-note">1枠 = 110分 ｜ 枠数は最大7枠（770分 = 12時間50分）まで選べます</p>
 </main>
 
 <script>
 (function(){
   "use strict";
   var KOMA_MIN = 110;
+  var ROOM_IDS = [1, 2, 3, 5, 6, 7, 8, 10];
   var rooms = [];
   var i;
-  for (i = 1; i <= 8; i++) {
+  for (i = 0; i < ROOM_IDS.length; i++) {
     rooms.push({
-      id: i,
+      id: ROOM_IDS[i],
       state: "idle",           // idle | running | call | done
       pendingKoma: 1,
       pendingCall: 15,
@@ -429,7 +433,9 @@
       callAck: { first: false, second: false, final: false },
       callFired: { first: false, second: false, final: false },
       activeCallKey: null,
-      lastDoneBeep: 0
+      lastDoneBeep: 0,
+      nextType: "",
+      nextName: ""
     });
   }
 
@@ -513,7 +519,7 @@
       '</div>' +
 
       '<div class="idle-view">' +
-        '<div><div class="field-label">何コマ入りますか？ <span class="val" data-f="komaVal">1コマ（110分）</span></div>' +
+        '<div><div class="field-label">何枠入りますか？ <span class="val" data-f="komaVal">1枠（110分）</span></div>' +
         '<div class="seg" data-f="komaSeg">' + komaBtns + '</div></div>' +
         '<div><div class="field-label">コールは何分前？</div>' +
         '<div class="seg callseg" data-f="callSeg">' +
@@ -530,12 +536,21 @@
         '<div class="call-banner" data-f="callBanner"></div>' +
         '<div class="remain-row"><div><div class="remain-label">残り時間</div><div class="remain mono" data-f="remain">--:--</div></div><span class="koma-now" data-f="komaNow"></span></div>' +
         '<div class="bar"><i data-f="bar" style="width:100%"></i></div>' +
-        '<div><div class="koma-list-title">コマごとの終了時刻（1コマ110分）</div><div class="koma-list" data-f="komaList"></div></div>' +
+        '<div><div class="koma-list-title">枠ごとの終了時刻（1枠110分）</div><div class="koma-list" data-f="komaList"></div></div>' +
         '<div><div class="koma-list-title">コールの手順</div><div class="koma-list" data-f="callList"></div></div>' +
         '<div class="meta-line" data-f="meta"></div>' +
+        '<div><div class="field-label">次は？</div>' +
+        '<div class="seg nextseg" data-f="nextSeg">' +
+          '<button type="button" data-act="next" data-v="待機">待機</button>' +
+          '<button type="button" data-act="next" data-v="続く">続く</button>' +
+          '<button type="button" data-act="next" data-v="チェンジ">チェンジ</button>' +
+          '<button type="button" data-act="next" data-v="終了">終了</button>' +
+        '</div>' +
+        '<input type="text" class="next-name" data-f="nextName" placeholder="誰が入るか（名前）" autocomplete="off" style="display:none" />' +
+        '<div class="next-summary" data-f="nextSummary"></div></div>' +
         '<div class="run-actions">' +
           '<button type="button" data-act="plus10">+10分</button>' +
-          '<button type="button" data-act="plusKoma">+1コマ</button>' +
+          '<button type="button" data-act="plusKoma">+1枠</button>' +
           '<button type="button" class="ack-btn" data-act="ack" data-f="ackBtn">✓ コールした</button>' +
           '<button type="button" class="reset-btn" data-act="reset">終了・空きに戻す</button>' +
         '</div>' +
@@ -551,7 +566,7 @@
 
   function updateIdle(r){
     var e = els[r.id];
-    e.komaVal.textContent = r.pendingKoma + "コマ（" + fmtDuration(r.pendingKoma * KOMA_MIN) + "）";
+    e.komaVal.textContent = r.pendingKoma + "枠（" + fmtDuration(r.pendingKoma * KOMA_MIN) + "）";
     var now = new Date();
     var end = new Date(now.getTime() + r.pendingKoma * KOMA_MIN * 60000);
     var pts = getCallPoints(r.pendingCall, end.getTime());
@@ -578,8 +593,29 @@
   }
   function resetRoom(r){
     r.state = "idle"; resetCallFlags(r);
+    r.nextType = ""; r.nextName = "";
     updateIdle(r);
+    updateNext(r);
   }
+  function updateNext(r){
+    var e = els[r.id];
+    if (!e.nextSeg) return;
+    var btns = e.nextSeg.querySelectorAll("button");
+    for (var a = 0; a < btns.length; a++) btns[a].classList.toggle("on", btns[a].getAttribute("data-v") === r.nextType);
+    var needName = (r.nextType === "続く" || r.nextType === "チェンジ");
+    e.nextName.style.display = needName ? "" : "none";
+    if (e.nextName.value !== r.nextName) e.nextName.value = r.nextName;
+    e.nextSummary.textContent = r.nextType ? ("次： " + r.nextType + (needName && r.nextName ? "（" + r.nextName + "）" : "")) : "";
+  }
+  grid.addEventListener("input", function(ev){
+    if (!ev.target.classList || !ev.target.classList.contains("next-name")) return;
+    var card = ev.target.closest(".room");
+    if (!card) return;
+    var rid = +card.id.replace("room-", "");
+    for (var ri = 0; ri < rooms.length; ri++) {
+      if (rooms[ri].id === rid) { rooms[ri].nextName = ev.target.value; updateNext(rooms[ri]); break; }
+    }
+  });
   function extend(r, min){
     ensureAudio();
     r.extraMin += min;
@@ -597,7 +633,10 @@
     var btn = ev.target.closest("button");
     if (!btn) return;
     var card = ev.target.closest(".room");
-    var r = rooms[+card.id.replace("room-", "") - 1];
+    var rid = +card.id.replace("room-", "");
+    var r = null;
+    for (var ri = 0; ri < rooms.length; ri++) { if (rooms[ri].id === rid) { r = rooms[ri]; break; } }
+    if (!r) return;
     var act = btn.getAttribute("data-act");
     if (act === "koma") { r.pendingKoma = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
     else if (act === "call") { r.pendingCall = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
@@ -605,6 +644,7 @@
     else if (act === "reset") { resetRoom(r); tickRoom(r); refreshTop(); }
     else if (act === "plus10") { extend(r, 10); tickRoom(r); }
     else if (act === "plusKoma") { extend(r, KOMA_MIN); tickRoom(r); }
+    else if (act === "next") { r.nextType = btn.getAttribute("data-v"); updateNext(r); }
     else if (act === "ack") {
       // 確認ボタンは「いま鳴っている最新のコール」を対象にする：
       // 期限が来て未確認のコールのうち、一番新しいものを1つ確認済みにする
@@ -681,7 +721,7 @@
     card.classList.add(r.state === "running" ? "is-running" : (r.state === "call" ? "is-call" : "is-done"));
     if (finalAcked) card.classList.add("final-acked");
 
-    // 経過から今のコマを求める（延長分は最後のコマに含む）
+    // 経過から今の枠を求める（延長分は最後の枠に含む）
     var elapsedMin = (now - r.startAt) / 60000;
     var curKoma = Math.min(r.koma, Math.floor(elapsedMin / KOMA_MIN) + 1);
     if (r.state === "done") curKoma = r.koma;
@@ -691,7 +731,7 @@
     e.endTime.textContent = fmtTime(r.endAt);
     e.endSub.textContent = "開始 " + fmtTime(r.startAt) + " ｜ 合計 " + fmtDuration(Math.round((r.endAt - r.startAt) / 60000));
     e.remain.textContent = r.state === "done" ? "0:00" : fmtRemain(remainMs);
-    e.komaNow.textContent = "いま " + curKoma + "コマ目 / 全" + r.koma + "コマ";
+    e.komaNow.textContent = "いま " + curKoma + "枠目 / 全" + r.koma + "枠";
     var pct = totalMs > 0 ? Math.max(0, Math.min(100, remainMs / totalMs * 100)) : 0;
     e.bar.style.width = pct + "%";
 
@@ -704,7 +744,7 @@
       e.ackBtn.textContent = active && active.key === "final" ? "✓ 終了コールした" : "✓ コールした";
     }
 
-    // コマごとの終了時刻
+    // 枠ごとの終了時刻
     var html = "";
     for (var k = 1; k <= r.koma; k++) {
       var kEnd = r.startAt + k * KOMA_MIN * 60000;
@@ -713,7 +753,7 @@
       var cls = "koma-row";
       if (r.state === "done" || k < curKoma) cls += " past";
       else if (k === curKoma) cls += " now";
-      html += '<div class="' + cls + '"><span class="kn">' + k + 'コマ目</span><span class="kd">110分</span>' +
+      html += '<div class="' + cls + '"><span class="kn">' + k + '枠目</span><span class="kd">110分</span>' +
         (k === curKoma && r.state !== "done" ? '<span class="now-tag">いま</span>' : '') +
         '<span class="kt mono">' + fmtTime(kEnd) + ' 終了</span></div>';
     }
