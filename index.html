@@ -547,6 +547,10 @@
     for (k = 1; k <= 7; k++) {
       komaBtns += '<button type="button" data-act="koma" data-v="' + k + '"' + (k === 1 ? ' class="on"' : '') + '>' + k + '<small>' + (k * 110) + '分</small></button>';
     }
+    var komaRunBtns = "";
+    for (k = 1; k <= 7; k++) {
+      komaRunBtns += '<button type="button" data-act="komarun" data-v="' + k + '">' + k + '<small>' + (k * 110) + '分</small></button>';
+    }
     card.innerHTML =
       '<div class="room-head">' +
         '<div class="room-no">' + r.no + '</div>' +
@@ -575,6 +579,8 @@
         '<div><div class="koma-list-title">枠ごとの終了時刻（1枠110分）</div><div class="koma-list" data-f="komaList"></div></div>' +
         '<div><div class="koma-list-title">コールの手順</div><div class="koma-list" data-f="callList"></div></div>' +
         '<div class="meta-line" data-f="meta"></div>' +
+        '<div><div class="field-label">枠数（変更できます）</div>' +
+        '<div class="seg" data-f="komaRunSeg">' + komaRunBtns + '</div></div>' +
         '<div><div class="field-label">コール（終了の何分前か・変更できます）</div>' +
         '<div class="seg callseg" data-f="callRunSeg">' +
           '<button type="button" data-act="callrun" data-v="10">10分前</button>' +
@@ -667,6 +673,30 @@
     for (var i = 0; i < bs.length; i++) bs[i].classList.toggle("on", +bs[i].getAttribute("data-v") === r.callBefore);
   }
 
+  function markKomaRun(r){
+    var e = els[r.id];
+    if (!e || !e.komaRunSeg) return;
+    var bs = e.komaRunSeg.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle("on", +bs[i].getAttribute("data-v") === r.koma);
+  }
+
+  function setKomaCount(r, n){
+    if (n < 1 || n > 7) return;
+    ensureAudio();
+    if (n !== r.koma) {
+      var diff = (n - r.koma) * KOMA_MIN;
+      r.koma = n;
+      r.endAt += diff * 60000;
+      // 変更後のコール時刻がまだ未来なら、そのコールは改めて鳴らせるようにする（延長のときと同じ扱い）
+      var now = Date.now();
+      var pts = getCallPoints(r.callBefore, r.endAt);
+      pts.forEach(function(p){ if (p.at > now) { r.callFired[p.key] = false; r.callAck[p.key] = false; } });
+      if (r.state === "done" && r.endAt > now) { r.state = "running"; }
+      beep(740, .1, 0, .15);
+    }
+    markKomaRun(r);
+  }
+
   function extend(r, min){
     ensureAudio();
     r.extraMin += min;
@@ -691,6 +721,7 @@
     var act = btn.getAttribute("data-act");
     if (act === "koma") { r.pendingKoma = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
     else if (act === "call") { r.pendingCall = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
+    else if (act === "komarun") { setKomaCount(r, +btn.getAttribute("data-v")); tickRoom(r); refreshTop(); }
     else if (act === "callrun") {
       ensureAudio();
       r.callBefore = +btn.getAttribute("data-v");
@@ -834,6 +865,7 @@
     });
     if (e.callList._html !== chtml) { e.callList.innerHTML = chtml; e.callList._html = chtml; }
     markCallRun(r);
+    markKomaRun(r);
 
     var nextPt = null;
     for (var ni = 0; ni < pts.length; ni++) { if (now < pts[ni].at) { nextPt = pts[ni]; break; } }
