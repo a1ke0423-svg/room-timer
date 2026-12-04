@@ -630,8 +630,7 @@
   }
   function resetRoom(r){
     r.state = "idle"; resetCallFlags(r);
-    r.nextType = ""; r.nextName = ""; r.castName = "";
-    if (els[r.id] && els[r.id].nameInput) els[r.id].nameInput.value = "";
+    r.nextType = ""; r.nextName = "";
     updateIdle(r);
     updateNext(r);
   }
