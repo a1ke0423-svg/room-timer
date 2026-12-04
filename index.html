@@ -575,6 +575,12 @@
         '<div><div class="koma-list-title">枠ごとの終了時刻（1枠110分）</div><div class="koma-list" data-f="komaList"></div></div>' +
         '<div><div class="koma-list-title">コールの手順</div><div class="koma-list" data-f="callList"></div></div>' +
         '<div class="meta-line" data-f="meta"></div>' +
+        '<div><div class="field-label">コール（終了の何分前か・変更できます）</div>' +
+        '<div class="seg callseg" data-f="callRunSeg">' +
+          '<button type="button" data-act="callrun" data-v="10">10分前</button>' +
+          '<button type="button" data-act="callrun" data-v="15">15分前</button>' +
+          '<button type="button" data-act="callrun" data-v="20">20分前</button>' +
+        '</div></div>' +
         '<div><div class="field-label">次は？</div>' +
         '<div class="seg nextseg" data-f="nextSeg">' + nextBtns + '</div>' +
         '<input type="text" class="next-name" data-f="nextName" placeholder="誰が入るか（名前）" autocomplete="off" style="display:none" />' +
@@ -655,6 +661,13 @@
       }
     }
   });
+  function markCallRun(r){
+    var e = els[r.id];
+    if (!e || !e.callRunSeg) return;
+    var bs = e.callRunSeg.querySelectorAll("button");
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle("on", +bs[i].getAttribute("data-v") === r.callBefore);
+  }
+
   function extend(r, min){
     ensureAudio();
     r.extraMin += min;
@@ -679,6 +692,16 @@
     var act = btn.getAttribute("data-act");
     if (act === "koma") { r.pendingKoma = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
     else if (act === "call") { r.pendingCall = +btn.getAttribute("data-v"); ensureAudio(); updateIdle(r); }
+    else if (act === "callrun") {
+      ensureAudio();
+      r.callBefore = +btn.getAttribute("data-v");
+      // 変更後のコール時刻がまだ未来なら、そのコールは改めて鳴らせるようにする（延長のときと同じ扱い）
+      var nowC = Date.now();
+      var ptsC = getCallPoints(r.callBefore, r.endAt);
+      ptsC.forEach(function(p){ if (p.at > nowC) { r.callFired[p.key] = false; r.callAck[p.key] = false; } });
+      markCallRun(r);
+      tickRoom(r); refreshTop();
+    }
     else if (act === "start") { startRoom(r); tickRoom(r); refreshTop(); }
     else if (act === "reset") { resetRoom(r); tickRoom(r); refreshTop(); }
     else if (act === "plus10") { extend(r, 10); tickRoom(r); }
@@ -811,6 +834,7 @@
         '<span class="kt mono">' + fmtTime(p.at) + '</span></div>';
     });
     if (e.callList._html !== chtml) { e.callList.innerHTML = chtml; e.callList._html = chtml; }
+    markCallRun(r);
 
     var nextPt = null;
     for (var ni = 0; ni < pts.length; ni++) { if (now < pts[ni].at) { nextPt = pts[ni]; break; } }
