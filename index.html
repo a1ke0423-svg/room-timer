@@ -336,6 +336,8 @@
   .foot-note{ text-align:center; font-size:12px; color:var(--ink3); margin-top:16px; line-height:1.7; padding:0 16px; }
   .nextseg button{ flex:1; }
   .grid-head{ grid-column:1 / -1; font-weight:900; font-size:18px; color:var(--ink2); margin-top:8px; }
+  .name-input{ margin-left:auto; width:118px; padding:7px 10px; font-size:14px; font-weight:700; font-family:inherit; text-align:center; color:var(--ink); background:var(--card2); border:1px solid var(--line); border-radius:999px; }
+  .name-input::placeholder{ color:var(--ink3); font-weight:500; }
   .room-no{ font-size:20px; }
   .next-name{ width:100%; margin-top:8px; padding:10px 12px; font-size:16px; font-family:inherit; color:var(--ink); background:var(--card2); border:1px solid var(--line); border-radius:10px; }
   .next-summary{ margin-top:6px; font-size:14px; font-weight:700; color:var(--teal-dark); min-height:1.2em; }
@@ -440,7 +442,8 @@
       activeCallKey: null,
       lastDoneBeep: 0,
       nextType: "",
-      nextName: ""
+      nextName: "",
+      castName: ""
     });
   }
 
@@ -464,7 +467,8 @@
       activeCallKey: null,
       lastDoneBeep: 0,
       nextType: "",
-      nextName: ""
+      nextName: "",
+      castName: ""
     });
   }
 
@@ -547,7 +551,7 @@
       '<div class="room-head">' +
         '<div class="room-no">' + r.no + '</div>' +
         '<div><div class="room-title">' + r.label + '</div><div class="room-status" data-f="status">空いています</div></div>' +
-        '<span class="head-badge" data-f="badge">空き</span>' +
+        '<input type="text" class="name-input" data-f="nameInput" placeholder="キャスト名" autocomplete="off" />' +
       '</div>' +
 
       '<div class="idle-view">' +
@@ -620,7 +624,8 @@
   }
   function resetRoom(r){
     r.state = "idle"; resetCallFlags(r);
-    r.nextType = ""; r.nextName = "";
+    r.nextType = ""; r.nextName = ""; r.castName = "";
+    if (els[r.id] && els[r.id].nameInput) els[r.id].nameInput.value = "";
     updateIdle(r);
     updateNext(r);
   }
@@ -635,12 +640,19 @@
     e.nextSummary.textContent = r.nextType ? ("次： " + r.nextType + (needName && r.nextName ? "（" + r.nextName + "）" : "")) : "";
   }
   grid.addEventListener("input", function(ev){
-    if (!ev.target.classList || !ev.target.classList.contains("next-name")) return;
+    if (!ev.target.classList) return;
+    var isNext = ev.target.classList.contains("next-name");
+    var isName = ev.target.classList.contains("name-input");
+    if (!isNext && !isName) return;
     var card = ev.target.closest(".room");
     if (!card) return;
     var rid = +card.id.replace("room-", "");
     for (var ri = 0; ri < rooms.length; ri++) {
-      if (rooms[ri].id === rid) { rooms[ri].nextName = ev.target.value; updateNext(rooms[ri]); break; }
+      if (rooms[ri].id === rid) {
+        if (isNext) { rooms[ri].nextName = ev.target.value; updateNext(rooms[ri]); }
+        else { rooms[ri].castName = ev.target.value; }
+        break;
+      }
     }
   });
   function extend(r, min){
@@ -700,7 +712,6 @@
     card.classList.remove("is-running", "is-call", "is-done", "final-acked");
     if (r.state === "idle") {
       e.status.textContent = "空いています";
-      e.badge.textContent = "空き";
       return;
     }
     var now = Date.now();
@@ -754,7 +765,6 @@
     if (r.state === "done") curKoma = r.koma;
 
     e.status.textContent = r.state === "done" ? (finalAcked ? "終了コール済みです" : "終了コールの時間です") : (r.state === "call" ? active.label + "の時間です" : "使用中です");
-    e.badge.textContent = r.state === "done" ? "終了コール" : (r.state === "call" ? active.shortLabel + "コール" : "使用中");
     e.endTime.textContent = fmtTime(r.endAt);
     e.endSub.textContent = "開始 " + fmtTime(r.startAt) + " ｜ 合計 " + fmtDuration(Math.round((r.endAt - r.startAt) / 60000));
     e.remain.textContent = r.state === "done" ? "0:00" : fmtRemain(remainMs);
