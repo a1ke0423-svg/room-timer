@@ -335,6 +335,8 @@
   .guide-body p:last-child{ margin-bottom:0; }
   .foot-note{ text-align:center; font-size:12px; color:var(--ink3); margin-top:16px; line-height:1.7; padding:0 16px; }
   .nextseg button{ flex:1; }
+  .grid-head{ grid-column:1 / -1; font-weight:900; font-size:18px; color:var(--ink2); margin-top:8px; }
+  .room-no{ font-size:20px; }
   .next-name{ width:100%; margin-top:8px; padding:10px 12px; font-size:16px; font-family:inherit; color:var(--ink); background:var(--card2); border:1px solid var(--line); border-radius:10px; }
   .next-summary{ margin-top:6px; font-size:14px; font-weight:700; color:var(--teal-dark); min-height:1.2em; }
 </style>
@@ -351,7 +353,7 @@
       <div class="clock-date" id="clockDate"></div>
     </div>
     <div class="top-stats">
-      <span class="stat">使用中 <b id="statUse">0</b> / 8部屋</span>
+      <span class="stat">使用中 <b id="statUse">0</b> 件</span>
       <span class="stat callstat" id="statCallWrap" style="display:none">📞 コール <b id="statCall">0</b></span>
       <span class="stat alert" id="statDoneWrap" style="display:none">🔔 終了コール <b id="statDone">0</b></span>
     </div>
@@ -422,7 +424,34 @@
   for (i = 0; i < ROOM_IDS.length; i++) {
     rooms.push({
       id: ROOM_IDS[i],
+      kind: "room",
+      no: ROOM_IDS[i],
+      label: ROOM_IDS[i] + "番の部屋",
       state: "idle",           // idle | running | call | done
+      pendingKoma: 1,
+      pendingCall: 15,
+      startAt: 0,
+      endAt: 0,
+      koma: 1,
+      callBefore: 15,
+      extraMin: 0,
+      callAck: { first: false, second: false, final: false },
+      callFired: { first: false, second: false, final: false },
+      activeCallKey: null,
+      lastDoneBeep: 0,
+      nextType: "",
+      nextName: ""
+    });
+  }
+
+  var OUT_N = 3;
+  for (i = 0; i < OUT_N; i++) {
+    rooms.push({
+      id: 101 + i,
+      kind: "out",
+      no: "外" + (i + 1),
+      label: "外出" + (i + 1),
+      state: "idle",
       pendingKoma: 1,
       pendingCall: 15,
       startAt: 0,
@@ -507,14 +536,17 @@
     var card = document.createElement("section");
     card.className = "room";
     card.id = "room-" + r.id;
+    var nextOpts = r.kind === "out" ? ["続き", "部屋戻り", "現地解散"] : ["待機", "続く", "チェンジ", "終了"];
+    var nextBtns = "";
+    nextOpts.forEach(function(o){ nextBtns += '<button type="button" data-act="next" data-v="' + o + '">' + o + '</button>'; });
     var komaBtns = "", k;
     for (k = 1; k <= 7; k++) {
       komaBtns += '<button type="button" data-act="koma" data-v="' + k + '"' + (k === 1 ? ' class="on"' : '') + '>' + k + '<small>' + (k * 110) + '分</small></button>';
     }
     card.innerHTML =
       '<div class="room-head">' +
-        '<div class="room-no">' + r.id + '</div>' +
-        '<div><div class="room-title">' + r.id + '番の部屋</div><div class="room-status" data-f="status">空いています</div></div>' +
+        '<div class="room-no">' + r.no + '</div>' +
+        '<div><div class="room-title">' + r.label + '</div><div class="room-status" data-f="status">空いています</div></div>' +
         '<span class="head-badge" data-f="badge">空き</span>' +
       '</div>' +
 
@@ -540,12 +572,7 @@
         '<div><div class="koma-list-title">コールの手順</div><div class="koma-list" data-f="callList"></div></div>' +
         '<div class="meta-line" data-f="meta"></div>' +
         '<div><div class="field-label">次は？</div>' +
-        '<div class="seg nextseg" data-f="nextSeg">' +
-          '<button type="button" data-act="next" data-v="待機">待機</button>' +
-          '<button type="button" data-act="next" data-v="続く">続く</button>' +
-          '<button type="button" data-act="next" data-v="チェンジ">チェンジ</button>' +
-          '<button type="button" data-act="next" data-v="終了">終了</button>' +
-        '</div>' +
+        '<div class="seg nextseg" data-f="nextSeg">' + nextBtns + '</div>' +
         '<input type="text" class="next-name" data-f="nextName" placeholder="誰が入るか（名前）" autocomplete="off" style="display:none" />' +
         '<div class="next-summary" data-f="nextSummary"></div></div>' +
         '<div class="run-actions">' +
@@ -602,7 +629,7 @@
     if (!e.nextSeg) return;
     var btns = e.nextSeg.querySelectorAll("button");
     for (var a = 0; a < btns.length; a++) btns[a].classList.toggle("on", btns[a].getAttribute("data-v") === r.nextType);
-    var needName = (r.nextType === "続く" || r.nextType === "チェンジ");
+    var needName = r.kind !== "out" && (r.nextType === "続く" || r.nextType === "チェンジ");
     e.nextName.style.display = needName ? "" : "none";
     if (e.nextName.value !== r.nextName) e.nextName.value = r.nextName;
     e.nextSummary.textContent = r.nextType ? ("次： " + r.nextType + (needName && r.nextName ? "（" + r.nextName + "）" : "")) : "";
@@ -785,8 +812,8 @@
     var use = 0, call = 0, done = 0, callRooms = [], doneRooms = [];
     rooms.forEach(function(r){
       if (r.state !== "idle") use++;
-      if (r.state === "call") { call++; callRooms.push(r.id); }
-      if (r.state === "done") { done++; doneRooms.push(r.id); }
+      if (r.state === "call") { call++; callRooms.push(r.label); }
+      if (r.state === "done") { done++; doneRooms.push(r.label); }
     });
     document.getElementById("statUse").textContent = use;
     document.getElementById("statCallWrap").style.display = call ? "" : "none";
@@ -797,10 +824,10 @@
     var barIn = document.getElementById("alertbarIn");
     if (done) {
       bar.className = "alertbar show done";
-      barIn.textContent = "🔔 終了コール： " + doneRooms.map(function(n){ return n + "番の部屋"; }).join("、");
+      barIn.textContent = "🔔 終了コール： " + doneRooms.map(function(n){ return n; }).join("、");
     } else if (call) {
       bar.className = "alertbar show call";
-      barIn.textContent = "📞 コールの時間（1回目／2回目）： " + callRooms.map(function(n){ return n + "番の部屋"; }).join("、");
+      barIn.textContent = "📞 コールの時間（1回目／2回目）： " + callRooms.map(function(n){ return n; }).join("、");
     } else {
       bar.className = "alertbar";
       barIn.textContent = "";
@@ -814,7 +841,14 @@
     document.getElementById("clockDate").textContent = (d.getMonth() + 1) + "月" + d.getDate() + "日（" + week[d.getDay()] + "）";
   }
 
-  rooms.forEach(buildCard);
+  rooms.forEach(function(r){
+    if (r.kind === "out" && !document.getElementById("outHead")) {
+      var h = document.createElement("div");
+      h.className = "grid-head"; h.id = "outHead"; h.textContent = "外出";
+      grid.appendChild(h);
+    }
+    buildCard(r);
+  });
   function loop(){
     tickClock();
     rooms.forEach(function(r){ if (r.state !== "idle") tickRoom(r); });
