@@ -536,7 +536,7 @@
     var card = document.createElement("section");
     card.className = "room";
     card.id = "room-" + r.id;
-    var nextOpts = r.kind === "out" ? ["続き", "部屋戻り", "現地解散"] : ["待機", "続く", "チェンジ", "終了"];
+    var nextOpts = r.kind === "out" ? ["待機", "部屋戻り", "現地解散"] : ["待機", "続く", "チェンジ", "終了"];
     var nextBtns = "";
     nextOpts.forEach(function(o){ nextBtns += '<button type="button" data-act="next" data-v="' + o + '">' + o + '</button>'; });
     var komaBtns = "", k;
